@@ -1,0 +1,122 @@
+networks:
+  ml-network:
+    driver: bridge
+
+volumes:
+  jupyter-data:
+  models-data:
+  logs-data:
+
+services:
+  # Jupyter Notebook 模型开发环境
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    container_name: ml-jupyter-dev
+    ports:
+      - "8888:8888"
+    volumes:
+      - .:/app
+      - jupyter-data:/root/.jupyter
+      - models-data:/app/models
+    networks:
+      - ml-network
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - PYTHONPATH=/app
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: '8G'
+
+  # FastAPI 模型服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: ml-api-service
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+      - models-data:/app/models
+      - logs-data:/app/logs
+    networks:
+      - ml-network
+    environment:
+      - PYTHONPATH=/app
+      - ENVIRONMENT=development
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: '4G'
+
+  # Nginx 反向代理（用于蓝绿部署）
+  nginx:
+    image: nginx:alpine
+    container_name: ml-nginx-proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./ssl:/etc/nginx/ssl
+    networks:
+      - ml-network
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # 模型训练任务（可单独启动）
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    container_name: ml-trainer
+    volumes:
+      - .:/app
+      - models-data:/app/models
+      - logs-data:/app/logs
+    networks:
+      - ml-network
+    environment:
+      - PYTHONPATH=/app
+    entrypoint: ["python", "-c", "print('Training environment ready. Use docker-compose run trainer to execute training scripts.')"]
+    profiles:
+      - training
+
+  # 数据库（用于存储训练数据和预测结果）
+  db:
+    image: postgres:13-alpine
+    container_name: ml-postgres-db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - ml-network
+    environment:
+      - POSTGRES_DB=ml_training
+      - POSTGRES_USER=ml_user
+      - POSTGRES_PASSWORD=ml_password
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ml_user -d ml_training"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - database

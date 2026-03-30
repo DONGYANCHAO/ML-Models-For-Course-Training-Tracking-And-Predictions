@@ -1,0 +1,262 @@
+{
+  "timestamp": "2026-03-30 17:06:28",
+  "summary": {
+    "passed": 41,
+    "failed": 0,
+    "warnings": 1
+  },
+  "results": [
+    {
+      "category": "文件检查",
+      "name": "Dockerfile.train 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "Dockerfile.api 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "docker-compose.yml 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "pip.conf 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": ".docker/daemon.json 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "nginx/nginx.conf 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "nginx/conf.d/api.conf 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "api/main.py 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "scripts/deploy.sh 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "scripts/deploy.ps1 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "scripts/health_check.sh 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "scripts/rollback.sh 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "scripts/test_verification.ps1 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "env/.env.example 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "env/.env.dev 存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "models 目录存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "logs 目录存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "backups 目录存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "storage 目录存在",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "文件检查",
+      "name": "test_reports 目录已自动创建",
+      "status": "WARN",
+      "details": ""
+    },
+    {
+      "category": "Docker配置",
+      "name": "配置语法验证",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker配置",
+      "name": "包含 api 服务定义",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker配置",
+      "name": "包含 jupyter 服务定义",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker配置",
+      "name": "包含 nginx 服务定义",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Dockerfile",
+      "name": "Dockerfile.train Python版本 (>=3.8)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Dockerfile",
+      "name": "Dockerfile.train 国内源配置",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Dockerfile",
+      "name": "Dockerfile.api Python版本 (>=3.8)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Dockerfile",
+      "name": "Dockerfile.api 国内源配置",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "环境配置",
+      "name": "包含 ENVIRONMENT 配置",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "环境配置",
+      "name": "包含 PROJECT_NAME 配置",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "环境配置",
+      "name": "包含 API_PORT 配置",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/deploy.sh Shebang正确",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/deploy.sh 换行符格式(LF)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/health_check.sh Shebang正确",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/health_check.sh 换行符格式(LF)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/rollback.sh Shebang正确",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "scripts/rollback.sh 换行符格式(LF)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "start.sh Shebang正确",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "脚本兼容性",
+      "name": "start.sh 换行符格式(LF)",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker环境",
+      "name": "Docker已安装: Docker version 29.3.0, build 5927d80",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker环境",
+      "name": "Docker Compose已安装: Docker Compose version v5.1.0",
+      "status": "PASS",
+      "details": ""
+    },
+    {
+      "category": "Docker环境",
+      "name": "Docker服务运行中",
+      "status": "PASS",
+      "details": ""
+    }
+  ]
+}
