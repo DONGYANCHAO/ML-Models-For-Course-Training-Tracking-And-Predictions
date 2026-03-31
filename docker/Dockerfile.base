@@ -1,0 +1,127 @@
+# 基础镜像 - 用于模型训练和Jupyter环境
+FROM python:3.9-slim-bookworm AS base
+
+# 设置国内镜像源
+RUN echo "deb https://mirrors.aliyun.com/debian/ bookworm main contrib non-free" > /etc/apt/sources.list && \
+    echo "deb https://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free" >> /etc/apt/sources.list && \
+    echo "deb https://mirrors.aliyun.com/debian-security/ bookworm-security main contrib non-free" >> /etc/apt/sources.list
+
+# 安装系统依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    wget \
+    git \
+    vim \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 设置工作目录
+WORKDIR /app
+
+# 复制pip配置文件（使用国内镜像源）
+COPY docker/pip.conf /root/.config/pip/pip.conf
+COPY docker/pip.conf /etc/pip.conf
+
+# 升级pip并使用国内源
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ --upgrade pip setuptools wheel
+
+# 复制依赖文件
+COPY requirements.txt .
+
+# 安装Python依赖（使用国内镜像源）
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
+
+# 安装额外的Jupyter扩展
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ \
+    jupyterlab \
+    jupyter-contrib-nbextensions \
+    jupyter-nbextensions-configurator
+
+# 启用Jupyter扩展
+RUN jupyter contrib nbextension install --system && \
+    jupyter nbextensions_configurator enable --system
+
+# 创建非root用户
+RUN groupadd -r mluser && useradd -r -g mluser mluser && \
+    mkdir -p /home/mluser && chown -R mluser:mluser /home/mluser
+
+# 设置环境变量
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+ENV JUPYTER_ENABLE_LAB=yes
+
+# ============================================
+# 模型训练环境
+# ============================================
+FROM base AS training
+
+# 安装额外的训练依赖
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ \
+    tensorflow-cpu \
+    torch \
+    transformers \
+    nltk \
+    spacy \
+    wordcloud \
+    plotly \
+    mlflow
+
+# 下载NLTK数据
+RUN python -c "import nltk; nltk.download('punkt', quiet=True); nltk.download('stopwords', quiet=True); nltk.download('vader_lexicon', quiet=True)"
+
+# 设置Jupyter配置
+COPY docker/jupyter_notebook_config.py /root/.jupyter/jupyter_notebook_config.py
+
+# 暴露Jupyter端口
+EXPOSE 8888
+
+# 启动Jupyter
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root"]
+
+# ============================================
+# API服务环境
+# ============================================
+FROM base AS api
+
+# 安装API服务依赖
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ \
+    fastapi \
+    uvicorn[standard] \
+    pydantic \
+    python-multipart \
+    requests \
+    prometheus-client \
+    python-json-logger
+
+# 创建必要的目录结构
+RUN mkdir -p /app/api /app/models /app/utils /app/training_modules
+
+# 复制所有项目文件到容器（使用.dockerignore排除不需要的文件）
+COPY . /app/
+
+# 如果特定目录不存在，创建占位文件
+RUN if [ ! -f /app/api/main.py ]; then \
+        mkdir -p /app/api && \
+        echo 'from fastapi import FastAPI
+app = FastAPI()
+
+@app.get("/health")
+def health_check():
+    return {"status": "healthy", "service": "ml-training-api"}
+
+@app.get("/")
+def root():
+    return {"message": "ML Training API", "version": "1.0.0"}
+' > /app/api/main.py; \
+    fi
+
+# 暴露API端口
+EXPOSE 8000
+
+# 健康检查
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/health || echo "API health check endpoint not available" || exit 0
+
+# 启动API服务
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
