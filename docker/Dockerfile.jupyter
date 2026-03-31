@@ -1,0 +1,46 @@
+FROM python:3.9-slim
+
+LABEL maintainer="ML Development Team"
+LABEL description="Jupyter Notebook Development Environment"
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PIP_NO_CACHE_DIR=1
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    g++ \
+    gfortran \
+    libopenblas-dev \
+    liblapack-dev \
+    pkg-config \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+
+RUN pip install --upgrade pip -i https://pypi.tuna.tsinghua.edu.cn/simple && \
+    pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple && \
+    pip install jupyterlab notebook ipywidgets -i https://pypi.tuna.tsinghua.edu.cn/simple && \
+    jupyter nbextension enable --py widgetsnbextension
+
+COPY . /app/
+
+RUN mkdir -p /app/models /app/data /app/logs /root/.jupyter
+
+ENV MODEL_PATH=/app/models
+ENV DATA_PATH=/app/data
+ENV LOG_PATH=/app/logs
+ENV JUPYTER_ENABLE_LAB=yes
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8888/api || exit 1
+
+EXPOSE 8888
+
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--allow-root", "--NotebookApp.token=''", "--NotebookApp.password=''"]

@@ -1,0 +1,143 @@
+version: '3.8'
+
+services:
+  training-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.train
+      args:
+        - BUILD_ENV=staging
+    image: ml-training:${VERSION:-latest}
+    container_name: ml-training-staging
+    volumes:
+      - model_cache:/app/models
+      - training_logs:/app/logs
+      - ../data:/app/data:ro
+    environment:
+      - ENVIRONMENT=staging
+      - MODEL_PATH=/app/models
+      - DATA_PATH=/app/data
+      - LOG_LEVEL=INFO
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+    networks:
+      - ml-network
+    restart: on-failure
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  api-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+      args:
+        - BUILD_ENV=staging
+    image: ml-api:${VERSION:-latest}
+    container_name: ml-api-staging
+    ports:
+      - "8000:8000"
+    volumes:
+      - model_cache:/app/models:ro
+    environment:
+      - ENVIRONMENT=staging
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - LOG_LEVEL=INFO
+      - MODEL_PATH=/app/models
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+    networks:
+      - ml-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+      replicas: 2
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - redis
+      - training-service
+
+  redis:
+    image: redis:7-alpine
+    container_name: ml-redis-staging
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    networks:
+      - ml-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  nginx:
+    image: nginx:alpine
+    container_name: ml-nginx-staging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - ml-network
+    restart: unless-stopped
+    depends_on:
+      - api-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  ml-network:
+    driver: bridge
+    name: ml-network-staging
+
+volumes:
+  model_cache:
+    name: ml-model-cache-staging
+  training_logs:
+    name: ml-training-logs-staging
+  redis_data:
+    name: ml-redis-data-staging

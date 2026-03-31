@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  jupyter:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.jupyter
+    container_name: ml-jupyter-dev
+    ports:
+      - "8888:8888"
+    volumes:
+      - ../:/app
+      - jupyter_data:/root/.jupyter
+    environment:
+      - ENVIRONMENT=development
+      - JUPYTER_TOKEN=${JUPYTER_TOKEN:-}
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  training-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.train
+    container_name: ml-training-dev
+    volumes:
+      - ../:/app
+      - model_cache:/app/models
+      - training_logs:/app/logs
+    environment:
+      - ENVIRONMENT=development
+      - MODEL_PATH=/app/models
+      - DATA_PATH=/app/data
+      - LOG_LEVEL=DEBUG
+    networks:
+      - ml-network
+    restart: "no"
+    depends_on:
+      - jupyter
+
+  api-service:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    container_name: ml-api-dev
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../api:/app/api
+      - model_cache:/app/models:ro
+    environment:
+      - ENVIRONMENT=development
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - LOG_LEVEL=DEBUG
+      - MODEL_PATH=/app/models
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - training-service
+
+  redis:
+    image: redis:7-alpine
+    container_name: ml-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  ml-network:
+    driver: bridge
+    name: ml-network-dev
+
+volumes:
+  jupyter_data:
+    name: ml-jupyter-data-dev
+  model_cache:
+    name: ml-model-cache-dev
+  training_logs:
+    name: ml-training-logs-dev
+  redis_data:
+    name: ml-redis-data-dev
