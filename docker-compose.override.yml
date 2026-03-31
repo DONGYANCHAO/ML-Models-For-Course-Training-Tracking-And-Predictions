@@ -1,0 +1,44 @@
+# Docker Compose 开发环境覆盖配置
+# 用于开发环境的额外配置
+
+version: '3.8'
+
+services:
+  jupyter:
+    volumes:
+      # 开发模式：挂载源代码
+      - ./:/app
+      # 挂载pip缓存
+      - pip-cache:/root/.cache/pip
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - GRANT_SUDO=yes
+    # 开发模式特权
+    privileged: true
+    
+  api:
+    volumes:
+      # 开发模式：热重载
+      - ./api:/app/api
+      - ./models:/app/models
+      - ./utils:/app/utils
+      - pip-cache:/root/.cache/pip
+    environment:
+      - DEBUG=true
+      - RELOAD=true
+    # 开发模式使用单进程
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    
+  postgres:
+    ports:
+      # 开发环境暴露数据库端口
+      - "5432:5432"
+    volumes:
+      # 开发环境持久化数据
+      - postgres-data:/var/lib/postgresql/data
+      # 初始化脚本
+      - ./docker/init-scripts:/docker-entrypoint-initdb.d
+
+volumes:
+  pip-cache:
+  postgres-data:

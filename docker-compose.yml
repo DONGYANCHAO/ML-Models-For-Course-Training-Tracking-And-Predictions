@@ -1,0 +1,279 @@
+version: '3.8'
+
+# 机器学习课程培训跟踪与预测项目 - Docker Compose配置
+# 支持多环境：开发(dev)、测试(staging)、生产(prod)
+
+x-common-variables: &common-variables
+  PYTHONPATH: /app
+  PYTHONUNBUFFERED: "1"
+  TZ: Asia/Shanghai
+
+services:
+  # ============================================
+  # Jupyter Notebook 模型训练环境
+  # ============================================
+  jupyter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.base
+      target: training
+      args:
+        - PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+    image: ml-training:${TAG:-latest}
+    container_name: ml-jupyter-${ENV:-dev}
+    environment:
+      <<: *common-variables
+      ENV: ${ENV:-dev}
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-}
+      JUPYTER_PASSWORD: ${JUPYTER_PASSWORD:-}
+    volumes:
+      - ./:/app
+      - jupyter-data:/home/mluser/.local
+      - pip-cache:/root/.cache/pip
+    ports:
+      - "${JUPYTER_PORT:-8888}:8888"
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '${JUPYTER_CPU_LIMIT:-4}'
+          memory: ${JUPYTER_MEM_LIMIT:-8G}
+        reservations:
+          cpus: '${JUPYTER_CPU_RESERVE:-1}'
+          memory: ${JUPYTER_MEM_RESERVE:-2G}
+
+  # ============================================
+  # ML API 服务
+  # ============================================
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.base
+      target: api
+      args:
+        - PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+    image: ml-api:${TAG:-latest}
+    container_name: ml-api-${ENV:-dev}
+    environment:
+      <<: *common-variables
+      ENV: ${ENV:-dev}
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MODEL_PATH: /app/models
+      REDIS_URL: redis://redis:6379/0
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ml_training}
+      DB_USER: ${DB_USER:-mluser}
+      DB_PASSWORD: ${DB_PASSWORD:-mlpass}
+    volumes:
+      - ./models:/app/models
+      - ./api:/app/api
+      - api-logs:/app/logs
+      - pip-cache:/root/.cache/pip
+    ports:
+      - "${API_PORT:-8000}:8000"
+    networks:
+      - ml-network
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '${API_CPU_LIMIT:-2}'
+          memory: ${API_MEM_LIMIT:-4G}
+        reservations:
+          cpus: '${API_CPU_RESERVE:-0.5}'
+          memory: ${API_MEM_RESERVE:-1G}
+
+  # ============================================
+  # Redis 缓存服务
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: ml-redis-${ENV:-dev}
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ============================================
+  # PostgreSQL 数据库
+  # ============================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: ml-postgres-${ENV:-dev}
+    environment:
+      POSTGRES_DB: ${DB_NAME:-ml_training}
+      POSTGRES_USER: ${DB_USER:-mluser}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-mlpass}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/init-scripts:/docker-entrypoint-initdb.d
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    networks:
+      - ml-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-mluser} -d ${DB_NAME:-ml_training}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # MLflow 模型追踪服务
+  # ============================================
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.mlflow
+    image: ml-mlflow:${TAG:-latest}
+    container_name: ml-mlflow-${ENV:-dev}
+    environment:
+      <<: *common-variables
+      MLFLOW_TRACKING_URI: http://0.0.0.0:5000
+      MLFLOW_BACKEND_STORE_URI: postgresql://${DB_USER:-mluser}:${DB_PASSWORD:-mlpass}@postgres:5432/${DB_NAME:-ml_training}
+      MLFLOW_DEFAULT_ARTIFACT_ROOT: /mlflow/artifacts
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    networks:
+      - ml-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================
+  # Nginx 反向代理 (仅生产环境)
+  # ============================================
+  nginx:
+    image: nginx:alpine
+    container_name: ml-nginx-${ENV:-dev}
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - nginx-logs:/var/log/nginx
+    ports:
+      - "${NGINX_PORT:-80}:80"
+      - "${NGINX_SSL_PORT:-443}:443"
+    networks:
+      - ml-network
+    depends_on:
+      - api
+      - jupyter
+    restart: unless-stopped
+    profiles:
+      - prod
+      - staging
+
+  # ============================================
+  # Prometheus 监控
+  # ============================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ml-prometheus-${ENV:-dev}
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    networks:
+      - ml-network
+    restart: unless-stopped
+    profiles:
+      - monitoring
+      - prod
+
+  # ============================================
+  # Grafana 可视化
+  # ============================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ml-grafana-${ENV:-dev}
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./docker/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    networks:
+      - ml-network
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    profiles:
+      - monitoring
+      - prod
+
+# ============================================
+# 网络配置
+# ============================================
+networks:
+  ml-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# ============================================
+# 数据卷配置
+# ============================================
+volumes:
+  jupyter-data:
+  pip-cache:
+  api-logs:
+  redis-data:
+  postgres-data:
+  mlflow-data:
+  prometheus-data:
+  grafana-data:
+  nginx-logs:
